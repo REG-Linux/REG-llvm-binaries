@@ -58,7 +58,8 @@ jobs:
           #   cpu: xburst
           #   arch: mips-musl
           # GLIBC
-          - target: rk3568
+          # builder = prebuilt-builders.txt in REG-WIP (oldest GCC of the flavour)
+          - target: s905gen3
             cpu: cortex_a55
           # arch: aarch64-glibc
           - target: l4t
@@ -73,7 +74,7 @@ jobs:
           - target: s922x
             cpu: cortex_a73_a53
           # arch: aarch64-glibc
-          - target: sdm845
+          - target: ums512
             cpu: cortex_a75_a55
           # arch: aarch64-glibc
           - target: bcm2712
