@@ -123,13 +123,16 @@ jobs:
         id: compile_step
         env:
           GH_TOKEN: ${{ secrets.REG_TOKEN }}
+          RUN_TOKEN: ${{ github.token }}
+          MCPU: ${{ matrix.cpu }}
+          MTARGET: ${{ matrix.target }}
         run: |
-          git config user.name "${{ github.repository_owner }}"
-          git config user.email "${{ github.repository_owner }}@users.noreply.github.com"
-          git config --local user.password ${{ github.token }}
+          git config user.name "${GITHUB_REPOSITORY_OWNER}"
+          git config user.email "${GITHUB_REPOSITORY_OWNER}@users.noreply.github.com"
+          git config --local user.password ${RUN_TOKEN}
           
           # Merge buildroot patches
-          CUSTOM_DIR=${{ github.workspace }}/custom BUILDROOT_DIR=${{ github.workspace }}/buildroot ${{ github.workspace }}/scripts/buildroot/mergeToBR.sh
+          CUSTOM_DIR=${GITHUB_WORKSPACE}/custom BUILDROOT_DIR=${GITHUB_WORKSPACE}/buildroot ${GITHUB_WORKSPACE}/scripts/buildroot/mergeToBR.sh
           
           # Version
           llvmversion="$(grep -m 1 LLVM_PROJECT_VERSION_MAJOR buildroot/package/llvm-project/llvm-project.mk | sed -e 's/.*=[ ]*//')$(grep -m 1 'LLVM_PROJECT_VERSION ' buildroot/package/llvm-project/llvm-project.mk | sed -e 's/.*)//')"
@@ -153,16 +156,16 @@ jobs:
           base_st="${rel}/spirv-tools-${spirvtoolsversion}"
           base_slt="${rel}/spirv-llvm-translator-${llvmversion}-${spirvheadersversion}"
           have() { [ "$(curl -o /dev/null -s -Iw '%{http_code}' -L "$1")" -eq 200 ]; }
-          if have "${base_llvm}/reglinux-llvm-host-${llvmversion}-${{ matrix.cpu }}.tar.xz" \
-          && have "${base_llvm}/reglinux-llvm-target-${llvmversion}-${{ matrix.cpu }}.tar.xz" \
-          && have "${base_st}/reglinux-spirv-tools-host-${spirvtoolsversion}-${{ matrix.cpu }}.tar.xz" \
-          && have "${base_st}/reglinux-spirv-tools-target-${spirvtoolsversion}-${{ matrix.cpu }}.tar.xz" \
-          && have "${base_slt}/reglinux-spirv-llvm-translator-host-${llvmversion}-${spirvheadersversion}-${{ matrix.cpu }}.tar.xz" \
-          && have "${base_slt}/reglinux-spirv-llvm-translator-target-${llvmversion}-${spirvheadersversion}-${{ matrix.cpu }}.tar.xz" \
-          && have "${base_llvm}/reglinux-llvm-legal-info-${llvmversion}-${{ matrix.cpu }}.tar.xz" \
-          && have "${base_st}/reglinux-spirv-tools-legal-info-${spirvtoolsversion}-${{ matrix.cpu }}.tar.xz" \
-          && have "${base_slt}/reglinux-spirv-llvm-translator-legal-info-${llvmversion}-${spirvheadersversion}-${{ matrix.cpu }}.tar.xz" \
-          && { [ "${{ matrix.cpu }}" != x86_64 ] \
+          if have "${base_llvm}/reglinux-llvm-host-${llvmversion}-${MCPU}.tar.xz" \
+          && have "${base_llvm}/reglinux-llvm-target-${llvmversion}-${MCPU}.tar.xz" \
+          && have "${base_st}/reglinux-spirv-tools-host-${spirvtoolsversion}-${MCPU}.tar.xz" \
+          && have "${base_st}/reglinux-spirv-tools-target-${spirvtoolsversion}-${MCPU}.tar.xz" \
+          && have "${base_slt}/reglinux-spirv-llvm-translator-host-${llvmversion}-${spirvheadersversion}-${MCPU}.tar.xz" \
+          && have "${base_slt}/reglinux-spirv-llvm-translator-target-${llvmversion}-${spirvheadersversion}-${MCPU}.tar.xz" \
+          && have "${base_llvm}/reglinux-llvm-legal-info-${llvmversion}-${MCPU}.tar.xz" \
+          && have "${base_st}/reglinux-spirv-tools-legal-info-${spirvtoolsversion}-${MCPU}.tar.xz" \
+          && have "${base_slt}/reglinux-spirv-llvm-translator-legal-info-${llvmversion}-${spirvheadersversion}-${MCPU}.tar.xz" \
+          && { [ "${MCPU}" != x86_64 ] \
                || { have "${base_llvm}/reglinux-llvm-sources-${llvmversion}.tar" \
                  && have "${base_st}/reglinux-spirv-tools-sources-${spirvtoolsversion}.tar" \
                  && have "${base_slt}/reglinux-spirv-llvm-translator-sources-${llvmversion}-${spirvheadersversion}.tar"; }; }; then
@@ -223,23 +226,23 @@ jobs:
             # The tree persists between runs on a self-hosted runner, so start
             # from a known state: a stale output/ built against a different
             # Buildroot would otherwise be harvested as if it were fresh.
-            make ${{ matrix.target }}-clean
-            DEBUG_BUILD=n CCACHE_DISABLE=1 make PKG=libclc ${{ matrix.target }}-pkg
+            make ${MTARGET}-clean
+            DEBUG_BUILD=n CCACHE_DISABLE=1 make PKG=libclc ${MTARGET}-pkg
             # host-lld too: nothing depends on it either, so it only builds
             # when named. Its lld goes in the llvm host bundle - LTO consumers
             # need a linker that reads bitcode, and binutils ld is not it.
-            DEBUG_BUILD=n CCACHE_DISABLE=1 make PKG=host-lld ${{ matrix.target }}-pkg
+            DEBUG_BUILD=n CCACHE_DISABLE=1 make PKG=host-lld ${MTARGET}-pkg
             # host-spirv-tools explicitly: nothing in the target package's
             # dependency chain pulls it in, so without this the host bundle is
             # harvested from staging manifests only and host-glslang later fails
             # to configure with "SPIR-V tools not found".
-            DEBUG_BUILD=n CCACHE_DISABLE=1 make PKG=spirv-tools ${{ matrix.target }}-pkg
-            DEBUG_BUILD=n CCACHE_DISABLE=1 make PKG=host-spirv-tools ${{ matrix.target }}-pkg
-            DEBUG_BUILD=n CCACHE_DISABLE=1 make PKG=spirv-llvm-translator ${{ matrix.target }}-pkg
+            DEBUG_BUILD=n CCACHE_DISABLE=1 make PKG=spirv-tools ${MTARGET}-pkg
+            DEBUG_BUILD=n CCACHE_DISABLE=1 make PKG=host-spirv-tools ${MTARGET}-pkg
+            DEBUG_BUILD=n CCACHE_DISABLE=1 make PKG=spirv-llvm-translator ${MTARGET}-pkg
             # The harvest's own tool, in no bundle: relocate_host_rpaths needs
             # it and runs outside the container, where there may be no system
             # patchelf.
-            DEBUG_BUILD=n CCACHE_DISABLE=1 make PKG=host-patchelf ${{ matrix.target }}-pkg
+            DEBUG_BUILD=n CCACHE_DISABLE=1 make PKG=host-patchelf ${MTARGET}-pkg
           fi
           
           # Create packages
@@ -489,44 +492,44 @@ jobs:
           }
 
           if [ -z "$skipllvm" ]; then
-            cd "${{ github.workspace }}/output/${{ matrix.target }}" || exit 1
+            cd "${GITHUB_WORKSPACE}/output/${MTARGET}" || exit 1
 
             llvmdirs="build/llvm-* build/host-llvm-* build/clang-* build/host-clang-* build/libclc-* build/host-libclc-* build/host-lld-*"
-            make_tarball "${{ github.workspace }}/reglinux-llvm-host-${llvmversion}-${{ matrix.cpu }}.tar.xz" \
+            make_tarball "${GITHUB_WORKSPACE}/reglinux-llvm-host-${llvmversion}-${MCPU}.tar.xz" \
               llvm-host-filelist.txt host $llvmdirs
-            make_tarball "${{ github.workspace }}/reglinux-llvm-target-${llvmversion}-${{ matrix.cpu }}.tar.xz" \
+            make_tarball "${GITHUB_WORKSPACE}/reglinux-llvm-target-${llvmversion}-${MCPU}.tar.xz" \
               llvm-target-filelist.txt target $llvmdirs
 
             stdirs="build/spirv-tools-* build/host-spirv-tools-*"
-            make_tarball "${{ github.workspace }}/reglinux-spirv-tools-host-${spirvtoolsversion}-${{ matrix.cpu }}.tar.xz" \
+            make_tarball "${GITHUB_WORKSPACE}/reglinux-spirv-tools-host-${spirvtoolsversion}-${MCPU}.tar.xz" \
               st-host.txt host $stdirs
-            make_tarball "${{ github.workspace }}/reglinux-spirv-tools-target-${spirvtoolsversion}-${{ matrix.cpu }}.tar.xz" \
+            make_tarball "${GITHUB_WORKSPACE}/reglinux-spirv-tools-target-${spirvtoolsversion}-${MCPU}.tar.xz" \
               st-target.txt target $stdirs
 
             sltdirs="build/spirv-llvm-translator-* build/host-spirv-llvm-translator-*"
-            make_tarball "${{ github.workspace }}/reglinux-spirv-llvm-translator-host-${llvmversion}-${spirvheadersversion}-${{ matrix.cpu }}.tar.xz" \
+            make_tarball "${GITHUB_WORKSPACE}/reglinux-spirv-llvm-translator-host-${llvmversion}-${spirvheadersversion}-${MCPU}.tar.xz" \
               slt-host.txt host $sltdirs
-            make_tarball "${{ github.workspace }}/reglinux-spirv-llvm-translator-target-${llvmversion}-${spirvheadersversion}-${{ matrix.cpu }}.tar.xz" \
+            make_tarball "${GITHUB_WORKSPACE}/reglinux-spirv-llvm-translator-target-${llvmversion}-${spirvheadersversion}-${MCPU}.tar.xz" \
               slt-target.txt target $sltdirs
 
             # Exact source and recipe for each family, from the same build
             # tree as its tarballs. Every leg fetches the same source archives,
             # so only x86_64 publishes them.
-            cd "${{ github.workspace }}"
-            wf="${{ github.workflow_ref }}"; wf="${wf#${{ github.repository }}/}"; wf="${wf%%@*}"
-            export CI_WORKFLOW_URL="${{ github.server_url }}/${{ github.repository }}/blob/${{ github.sha }}/${wf}"
-            export CI_RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            cd "${GITHUB_WORKSPACE}"
+            wf="${GITHUB_WORKFLOW_REF}"; wf="${wf#${GITHUB_REPOSITORY}/}"; wf="${wf%%@*}"
+            export CI_WORKFLOW_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/${wf}"
+            export CI_RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
             legal() {
-              DEBUG_BUILD=n CCACHE_DISABLE=1 ci/scripts/ci-legal-info.sh "${{ matrix.target }}" "$@"
+              DEBUG_BUILD=n CCACHE_DISABLE=1 ci/scripts/ci-legal-info.sh "${MTARGET}" "$@"
             }
-            legal "reglinux-llvm-legal-info-${llvmversion}-${{ matrix.cpu }}" "reglinux-llvm-sources-${llvmversion}" \
+            legal "reglinux-llvm-legal-info-${llvmversion}-${MCPU}" "reglinux-llvm-sources-${llvmversion}" \
               'llvm-*' 'host-llvm-*' 'clang-*' 'host-clang-*' 'libclc-*' 'host-libclc-*' 'host-lld-*'
-            legal "reglinux-spirv-tools-legal-info-${spirvtoolsversion}-${{ matrix.cpu }}" "reglinux-spirv-tools-sources-${spirvtoolsversion}" \
+            legal "reglinux-spirv-tools-legal-info-${spirvtoolsversion}-${MCPU}" "reglinux-spirv-tools-sources-${spirvtoolsversion}" \
               'spirv-tools-*' 'host-spirv-tools-*' 'spirv-headers-*' 'host-spirv-headers-*'
-            legal "reglinux-spirv-llvm-translator-legal-info-${llvmversion}-${spirvheadersversion}-${{ matrix.cpu }}" \
+            legal "reglinux-spirv-llvm-translator-legal-info-${llvmversion}-${spirvheadersversion}-${MCPU}" \
               "reglinux-spirv-llvm-translator-sources-${llvmversion}-${spirvheadersversion}" \
               'spirv-llvm-translator-*' 'host-spirv-llvm-translator-*' 'spirv-headers-*' 'host-spirv-headers-*'
-            [ "${{ matrix.cpu }}" = x86_64 ] || rm -f reglinux-*-sources-*.tar
+            [ "${MCPU}" = x86_64 ] || rm -f reglinux-*-sources-*.tar
             echo "dorelease=true" >> "$GITHUB_OUTPUT"
           fi
 
