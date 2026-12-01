@@ -50,14 +50,22 @@ echo "ci-legal-info: ${pkgs[*]}"
 for d in "${dirs[@]}"; do
 	[ -f "$d/.stamp_downloaded" ] && mv "$d/.stamp_downloaded" "$d/.stamp_downloaded.keep"
 done
-make "${target}-pkg" PKG="${pkgs[*]/%/-source}"
+# One package per call: the REG Makefile hands PKG to its build target
+# unquoted (CMD=$(PKG)), so "PKG=a b" makes "b" a goal of the wrapper make
+# ("Target 'host-llvm' not supported").
+for p in "${pkgs[@]}"; do
+	make "${target}-pkg" PKG="${p}-source"
+done
 for d in "${dirs[@]}"; do
 	[ -f "$d/.stamp_downloaded.keep" ] && mv -f "$d/.stamp_downloaded.keep" "$d/.stamp_downloaded"
 done
 
-# Two calls: legal-info-clean must finish before the manifests are started.
-make "${target}-pkg" PKG="legal-info-clean legal-info-prepare"
-make "${target}-pkg" PKG="${pkgs[*]/%/-legal-info}"
+# legal-info-clean must finish before the manifests are started.
+make "${target}-pkg" PKG=legal-info-clean
+make "${target}-pkg" PKG=legal-info-prepare
+for p in "${pkgs[@]}"; do
+	make "${target}-pkg" PKG="${p}-legal-info"
+done
 
 # Package recipes, after mergeToBR.sh, so custom/ changes are included. The
 # parent's .mk goes too where packages share one (qt6.mk, llvm-project.mk).
